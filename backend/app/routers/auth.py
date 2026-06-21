@@ -57,9 +57,13 @@ def _get_current_user(
     cursor = db.cursor()
     cursor.execute(
         """
-        SELECT p.identificador, p.nombre, p.documento, p.direccion, c.email, c.estado
+        SELECT p.identificador, p.nombre, p.documento, p.direccion, c.email, c.estado,
+               CASE WHEN cl.identificador IS NULL THEN 0 ELSE 1 END,
+               CASE WHEN d.identificador  IS NULL THEN 0 ELSE 1 END
         FROM   personas     p
-        JOIN   credenciales c ON c.persona_id = p.identificador
+        JOIN   credenciales c  ON c.persona_id = p.identificador
+        LEFT JOIN clientes  cl ON cl.identificador = p.identificador
+        LEFT JOIN duenios   d  ON d.identificador  = p.identificador
         WHERE  p.identificador = ?
         """,
         persona_id,
@@ -75,6 +79,8 @@ def _get_current_user(
         "direccion": row[3],
         "email": row[4],
         "estado_credencial": row[5],
+        "es_cliente": bool(row[6]),
+        "es_duenio": bool(row[7]),
     }
 
 

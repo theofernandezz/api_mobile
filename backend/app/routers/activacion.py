@@ -13,6 +13,22 @@ from ..services.email import send_activation_email
 router = APIRouter(tags=["activacion"])
 
 
+def _get_verificador_id(cursor: pyodbc.Cursor) -> int:
+    """Id del empleado placeholder que representa al servicio externo de verificación."""
+    cursor.execute(
+        """
+        SELECT e.identificador
+        FROM   empleados e
+        JOIN   personas  p ON p.identificador = e.identificador
+        WHERE  p.documento = 'SYSTEM-VERIFICADOR'
+        """
+    )
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=500, detail="Verificador automático no configurado")
+    return row[0]
+
+
 @router.post("/admin/aprobar", response_model=AprobarResponse)
 def aprobar_usuario(body: AprobarBody, db: pyodbc.Connection = Depends(get_db)):
     cursor = db.cursor()
@@ -37,6 +53,28 @@ def aprobar_usuario(body: AprobarBody, db: pyodbc.Connection = Depends(get_db)):
         raise HTTPException(status_code=400, detail=f"El usuario ya está en estado: {estado}")
 
     cursor.execute("UPDATE credenciales SET estado = 'aprobado' WHERE email = ?", body.email)
+
+    # Todo usuario aprobado es, a la vez, cliente (puede pujar) y dueño (puede subir productos).
+    cursor.execute("SELECT pais_id FROM solicitudes_registro WHERE persona_id = ?", persona_id)
+    sol_row = cursor.fetchone()
+    pais_id = sol_row[0] if sol_row else None
+
+    verificador_id = _get_verificador_id(cursor)
+
+    cursor.execute(
+        """
+        INSERT INTO clientes (identificador, numeroPais, admitido, categoria, verificador)
+        VALUES (?, ?, 'si', 'comun', ?)
+        """,
+        persona_id, pais_id, verificador_id,
+    )
+    cursor.execute(
+        """
+        INSERT INTO duenios (identificador, numeroPais, [verificaciónFinanciera], [verificaciónJudicial], verificador)
+        VALUES (?, ?, 'si', 'si', ?)
+        """,
+        persona_id, pais_id, verificador_id,
+    )
 
     token = secrets.token_urlsafe(32)
     expira = datetime.utcnow() + timedelta(hours=24)
