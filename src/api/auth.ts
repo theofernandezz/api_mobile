@@ -24,6 +24,8 @@ export type MeResponse = {
   direccion: string | null;
   email: string;
   estado_credencial: string;
+  es_cliente: boolean;
+  es_duenio: boolean;
 };
 
 export type ActivarValidateResponse = { email: string; persona_id: number };

@@ -27,11 +27,13 @@ type AuthStore = {
   pendingEmail: string | null;
   dniPhotos: DniPhotos;
   isLoading: boolean;
+  rol: "cliente" | "duenio";
   loadToken: () => Promise<void>;
   setToken: (token: string) => Promise<void>;
   setPendingEmail: (email: string) => void;
   setDniPhoto: (side: "frontal" | "dorso", base64: string) => void;
   clearDniPhotos: () => void;
+  setRol: (rol: "cliente" | "duenio") => void;
   logout: () => Promise<void>;
 };
 
@@ -40,6 +42,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
   pendingEmail: null,
   dniPhotos: { frontal: null, dorso: null },
   isLoading: true,
+  rol: "cliente",
 
   loadToken: async () => {
     const token = await storage.get(TOKEN_KEY);
@@ -59,6 +62,8 @@ export const useAuthStore = create<AuthStore>((set) => ({
     })),
 
   clearDniPhotos: () => set({ dniPhotos: { frontal: null, dorso: null } }),
+
+  setRol: (rol) => set({ rol }),
 
   logout: async () => {
     await storage.del(TOKEN_KEY);

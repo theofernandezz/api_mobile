@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routers import activacion, auth, paises, productos, pujos, subastas
+from .routers import activacion, auth, duenio, paises, productos, pujos, subastas
 
 app = FastAPI(title="Subastas API", version="1.0.0")
 
@@ -18,3 +18,4 @@ app.include_router(paises.router)
 app.include_router(subastas.router)
 app.include_router(pujos.router)
 app.include_router(productos.router)
+app.include_router(duenio.router)

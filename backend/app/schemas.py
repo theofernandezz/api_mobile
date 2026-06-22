@@ -147,3 +147,15 @@ class ItemDetalleResponse(BaseModel):
     duenio_nombre: str
     fotos: list[str]
     mejor_oferta: float | None
+
+
+class ProductoCreateBody(BaseModel):
+    descripcionCompleta: str = Field(min_length=1, max_length=300)
+
+
+class MiProductoResponse(BaseModel):
+    identificador: int
+    descripcionCompleta: str
+    descripcionCatalogo: str | None
+    disponible: str
+    fecha: date | None
