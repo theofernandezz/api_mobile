@@ -35,7 +35,14 @@
         }
       ],
       "expo-secure-store",
-      "expo-camera"
+      "expo-camera",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Necesitamos acceso a tus fotos para adjuntar imágenes del producto.",
+          "cameraPermission": "Necesitamos acceso a la cámara para fotografiar el producto."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -61,11 +61,29 @@ function ProductoCard({ item }: { item: MiProducto }) {
         <EstadoBadge estado={item.estado} />
       </View>
       <Text
-        style={{ color: "#1e293b", fontSize: 14, fontWeight: "600", lineHeight: 20, marginBottom: 4 }}
-        numberOfLines={3}
+        style={{ color: "#1e293b", fontSize: 14, fontWeight: "600", lineHeight: 20, marginBottom: 2 }}
+        numberOfLines={2}
       >
+        {item.titulo ?? item.descripcionCompleta}
+      </Text>
+      <Text style={{ color: "#64748b", fontSize: 12, marginBottom: 4 }} numberOfLines={3}>
         {item.descripcionCompleta}
       </Text>
+      <View style={{ flexDirection: "row", gap: 12, marginBottom: 4 }}>
+        {item.categoria && (
+          <Text style={{ color: "#94a3b8", fontSize: 11, textTransform: "capitalize" }}>
+            {item.categoria}
+          </Text>
+        )}
+        {item.valor_estimado != null && (
+          <Text style={{ color: "#94a3b8", fontSize: 11 }}>
+            Est. ${item.valor_estimado.toLocaleString("es-AR")}
+          </Text>
+        )}
+        <Text style={{ color: "#94a3b8", fontSize: 11 }}>
+          {item.cantidad_fotos} foto{item.cantidad_fotos !== 1 ? "s" : ""}
+        </Text>
+      </View>
       {item.estado === "aprobado" && item.descripcionCatalogo && item.descripcionCatalogo !== "No Posee" && (
         <Text style={{ color: "#64748b", fontSize: 12, marginTop: 4 }} numberOfLines={2}>
           Catálogo: {item.descripcionCatalogo}

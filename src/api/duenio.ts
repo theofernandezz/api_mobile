@@ -1,9 +1,17 @@
 import { api } from "./client";
 
+export type Categoria = "relojes" | "arte" | "joyas" | "otros";
+
 export type MiProducto = {
   identificador: number;
+  titulo: string | null;
+  categoria: Categoria | null;
   descripcionCompleta: string;
   descripcionCatalogo: string | null;
+  procedencia: string | null;
+  valor_estimado: number | null;
+  tiene_documento: boolean;
+  cantidad_fotos: number;
   disponible: "si" | "no";
   fecha: string | null;
   estado: "pendiente" | "aprobado" | "rechazado";
@@ -15,7 +23,15 @@ export type MiProducto = {
   seguro_nro_poliza: string | null;
 };
 
-export type CargarProductoBody = { descripcionCompleta: string };
+export type CargarProductoBody = {
+  titulo: string;
+  categoria: Categoria;
+  descripcionCompleta: string;
+  procedencia?: string;
+  valor_estimado?: number;
+  fotos: string[];
+  documento?: string;
+};
 
 export const duenioApi = {
   cargarProducto: (body: CargarProductoBody, token: string) =>

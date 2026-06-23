@@ -1,3 +1,5 @@
+import base64
+
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -45,12 +47,36 @@ def cargar_producto(
         body.descripcionCompleta, revisor_id, current_user["persona_id"],
     )
     row = cursor.fetchone()
+    producto_id = row[0]
+
+    documento_bytes = base64.b64decode(body.documento) if body.documento else None
+    cursor.execute(
+        """
+        INSERT INTO detalle_producto (producto, titulo, categoria, procedencia, valorEstimado, documento)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        producto_id, body.titulo, body.categoria, body.procedencia, body.valor_estimado, documento_bytes,
+    )
+
+    for foto_b64 in body.fotos:
+        try:
+            foto_bytes = base64.b64decode(foto_b64)
+        except Exception:
+            raise HTTPException(status_code=422, detail="Formato de foto inválido")
+        cursor.execute("INSERT INTO fotos (producto, foto) VALUES (?, ?)", producto_id, foto_bytes)
+
     db.commit()
 
     return MiProductoResponse(
         identificador=row[0],
+        titulo=body.titulo,
+        categoria=body.categoria,
         descripcionCompleta=row[1],
         descripcionCatalogo=row[2],
+        procedencia=body.procedencia,
+        valor_estimado=body.valor_estimado,
+        tiene_documento=body.documento is not None,
+        cantidad_fotos=len(body.fotos),
         disponible=row[3],
         fecha=row[4],
         estado="pendiente",
@@ -70,12 +96,16 @@ def mis_productos(
     cursor.execute(
         """
         SELECT p.identificador, p.descripcionCompleta, p.descripcionCatalogo, p.disponible, p.fecha,
+               dp.titulo, dp.categoria, dp.procedencia, dp.valorEstimado,
+               CASE WHEN dp.documento IS NULL THEN 0 ELSE 1 END,
+               (SELECT COUNT(*) FROM fotos f WHERE f.producto = p.identificador),
                rp.aprobado, rp.motivoRechazo,
                s.identificador, s.fecha,
                sec.nombreSector,
                seg.compania, seg.nroPoliza
         FROM   productos          p
-        LEFT JOIN revisiones_producto rp  ON rp.producto = p.identificador
+        LEFT JOIN detalle_producto    dp ON dp.producto = p.identificador
+        LEFT JOIN revisiones_producto rp ON rp.producto = p.identificador
         LEFT JOIN itemsCatalogo        ic ON ic.producto = p.identificador
         LEFT JOIN catalogos             c ON c.identificador = ic.catalogo
         LEFT JOIN subastas              s ON s.identificador = c.subasta
@@ -90,7 +120,7 @@ def mis_productos(
 
     resultado = []
     for r in cursor.fetchall():
-        aprobado = r[5]
+        aprobado = r[11]
         if aprobado is None:
             estado = "pendiente"
         elif aprobado:
@@ -105,13 +135,19 @@ def mis_productos(
                 descripcionCatalogo=r[2],
                 disponible=r[3],
                 fecha=r[4],
+                titulo=r[5],
+                categoria=r[6],
+                procedencia=r[7],
+                valor_estimado=float(r[8]) if r[8] is not None else None,
+                tiene_documento=bool(r[9]),
+                cantidad_fotos=r[10],
                 estado=estado,
-                motivo_rechazo=r[6],
-                subasta_id=r[7],
-                fecha_subasta=r[8],
-                sector_nombre=r[9],
-                seguro_compania=r[10],
-                seguro_nro_poliza=r[11],
+                motivo_rechazo=r[12],
+                subasta_id=r[13],
+                fecha_subasta=r[14],
+                sector_nombre=r[15],
+                seguro_compania=r[16],
+                seguro_nro_poliza=r[17],
             )
         )
     return resultado

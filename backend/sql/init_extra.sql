@@ -127,3 +127,22 @@ BEGIN
         ('Sala de Subastas', 'SALA-1');
 END
 GO
+
+-- Datos del producto que no existen en el esquema de cátedra: título separado,
+-- categoría del bien (no confundir con subastas.categoria, que es el nivel de
+-- la subasta), procedencia/historia, valor estimado por el dueño y certificado
+-- de autenticidad opcional.
+IF OBJECT_ID('detalle_producto', 'U') IS NULL
+BEGIN
+    CREATE TABLE detalle_producto (
+        producto      INT NOT NULL,
+        titulo        VARCHAR(150) NOT NULL,
+        categoria     VARCHAR(20) NOT NULL CHECK (categoria IN ('relojes', 'arte', 'joyas', 'otros')),
+        procedencia   VARCHAR(1000) NULL,
+        valorEstimado DECIMAL(12, 2) NULL,
+        documento     VARBINARY(MAX) NULL,
+        CONSTRAINT pk_detalle_producto PRIMARY KEY (producto),
+        CONSTRAINT fk_detalle_producto_productos FOREIGN KEY (producto) REFERENCES productos(identificador)
+    )
+END
+GO

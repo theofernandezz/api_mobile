@@ -153,13 +153,25 @@ class ItemDetalleResponse(BaseModel):
 
 
 class ProductoCreateBody(BaseModel):
+    titulo: str = Field(min_length=1, max_length=150)
+    categoria: Literal["relojes", "arte", "joyas", "otros"]
     descripcionCompleta: str = Field(min_length=1, max_length=300)
+    procedencia: str | None = Field(default=None, max_length=1000)
+    valor_estimado: float | None = Field(default=None, gt=0)
+    fotos: list[str] = Field(min_length=4, max_length=5)
+    documento: str | None = None
 
 
 class MiProductoResponse(BaseModel):
     identificador: int
+    titulo: str | None
+    categoria: str | None
     descripcionCompleta: str
     descripcionCatalogo: str | None
+    procedencia: str | None
+    valor_estimado: float | None
+    tiene_documento: bool
+    cantidad_fotos: int
     disponible: str
     fecha: date | None
     estado: Literal["pendiente", "aprobado", "rechazado"]
