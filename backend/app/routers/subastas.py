@@ -5,7 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from ..constants import JERARQUIA_CATEGORIA
 from ..database import get_db
-from ..schemas import ItemCatalogoResponse, ItemDetalleResponse, SubastaCreateBody, SubastaResponse
+from ..schemas import (
+    AsistenteResponse,
+    ItemCatalogoResponse,
+    ItemDetalleResponse,
+    SubastaCreateBody,
+    SubastaResponse,
+)
 from .auth import _get_current_user
 
 router = APIRouter(tags=["subastas"])
@@ -80,6 +86,55 @@ def listar_subastas(
         if JERARQUIA_CATEGORIA[row[5]] <= rango_cliente
     ]
     return subastas
+
+
+@router.post("/subastas/{subasta_id}/inscribirme", response_model=AsistenteResponse)
+def inscribirme(
+    subasta_id: int,
+    current_user: dict = Depends(_get_current_user),
+    db: pyodbc.Connection = Depends(get_db),
+):
+    cursor = db.cursor()
+    categoria_cliente = _get_categoria_cliente(cursor, current_user["persona_id"])
+    rango_cliente = JERARQUIA_CATEGORIA[categoria_cliente]
+
+    cursor.execute("SELECT categoria, estado FROM subastas WHERE identificador = ?", subasta_id)
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Subasta no encontrada")
+    categoria_subasta, estado = row
+    if JERARQUIA_CATEGORIA[categoria_subasta] > rango_cliente:
+        raise HTTPException(status_code=403, detail="Tu categoría no permite inscribirte a esta subasta")
+    if estado != "abierta":
+        raise HTTPException(status_code=400, detail="La subasta no está abierta")
+
+    cursor.execute(
+        "SELECT identificador, numeroPostor FROM asistentes WHERE cliente = ? AND subasta = ?",
+        current_user["persona_id"], subasta_id,
+    )
+    existente = cursor.fetchone()
+    if existente:
+        return AsistenteResponse(identificador=existente[0], numeroPostor=existente[1])
+
+    # Mismo criterio de locking que en pujos.py: serializa inscripciones concurrentes
+    # sobre la misma subasta para que dos clientes no calculen el mismo numeroPostor.
+    cursor.execute(
+        "SELECT COALESCE(MAX(numeroPostor), 0) + 1 FROM asistentes WITH (UPDLOCK, HOLDLOCK) WHERE subasta = ?",
+        subasta_id,
+    )
+    numero_postor = cursor.fetchone()[0]
+
+    cursor.execute(
+        """
+        INSERT INTO asistentes (numeroPostor, cliente, subasta)
+        OUTPUT INSERTED.identificador, INSERTED.numeroPostor
+        VALUES (?, ?, ?)
+        """,
+        numero_postor, current_user["persona_id"], subasta_id,
+    )
+    row = cursor.fetchone()
+    db.commit()
+    return AsistenteResponse(identificador=row[0], numeroPostor=row[1])
 
 
 @router.get("/subastas/{subasta_id}/catalogo", response_model=list[ItemCatalogoResponse])

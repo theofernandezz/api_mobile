@@ -4,13 +4,61 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..database import get_db
-from ..schemas import PujaCreateBody, PujaResponse
+from ..schemas import MiPujaResponse, PujaCreateBody, PujaResponse
 from .auth import _get_current_user
 
 router = APIRouter(tags=["pujos"])
 
 INCREMENTO_MINIMO = Decimal("1.01")
 INCREMENTO_MAXIMO = Decimal("1.20")
+
+
+@router.get("/pujos/mias", response_model=list[MiPujaResponse])
+def mis_pujas(
+    current_user: dict = Depends(_get_current_user),
+    db: pyodbc.Connection = Depends(get_db),
+):
+    cursor = db.cursor()
+    cursor.execute(
+        """
+        SELECT po.identificador, po.item, p.descripcionCompleta, s.identificador,
+               s.categoria, s.fecha, po.importe, ic.subastado,
+               (SELECT MAX(importe) FROM pujos WHERE item = po.item) AS mejorOferta
+        FROM   pujos         po
+        JOIN   asistentes    a  ON a.identificador = po.asistente
+        JOIN   itemsCatalogo ic ON ic.identificador = po.item
+        JOIN   productos     p  ON p.identificador = ic.producto
+        JOIN   catalogos     c  ON c.identificador = ic.catalogo
+        JOIN   subastas      s  ON s.identificador = c.subasta
+        WHERE  a.cliente = ?
+        ORDER BY po.identificador DESC
+        """,
+        current_user["persona_id"],
+    )
+
+    resultado = []
+    for row in cursor.fetchall():
+        identificador, item, descripcion, subasta_id, categoria, fecha, importe, subastado, mejor_oferta = row
+        if subastado == "si":
+            estado = "finalizada"
+        elif float(importe) >= float(mejor_oferta):
+            estado = "ganando"
+        else:
+            estado = "superada"
+
+        resultado.append(
+            MiPujaResponse(
+                identificador=identificador,
+                item=item,
+                descripcionProducto=descripcion,
+                subasta_id=subasta_id,
+                categoria_subasta=categoria,
+                fecha_subasta=fecha,
+                importe=float(importe),
+                estado=estado,
+            )
+        )
+    return resultado
 
 
 @router.post("/pujos", response_model=PujaResponse, status_code=201)

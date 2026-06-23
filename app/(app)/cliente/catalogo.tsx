@@ -13,13 +13,22 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-function ItemCard({ item }: { item: ItemCatalogo }) {
+const CATEGORIA_LABEL: Record<string, string> = {
+  comun: "Común",
+  especial: "Especial",
+  plata: "Plata",
+  oro: "Oro",
+  platino: "Platino",
+};
+
+function ItemCard({ item, subastaId }: { item: ItemCatalogo; subastaId: string }) {
+  const descripcion = item.descripcionCatalogo ?? item.descripcionCompleta;
   return (
     <Pressable
       onPress={() =>
         router.push({
           pathname: "/(app)/cliente/detalle-item",
-          params: { itemId: item.id, descripcion: item.descripcion },
+          params: { itemId: item.identificador, descripcion, subastaId },
         })
       }
       style={({ pressed }) => ({
@@ -52,12 +61,17 @@ function ItemCard({ item }: { item: ItemCatalogo }) {
         style={{ color: "#1e293b", fontSize: 13, fontWeight: "600", marginBottom: 6 }}
         numberOfLines={2}
       >
-        {item.descripcion}
+        {descripcion}
       </Text>
       <Text style={{ color: "#64748b", fontSize: 11 }}>Precio base</Text>
       <Text style={{ color: "#1e3a8a", fontSize: 15, fontWeight: "700", marginTop: 2 }}>
         ${item.precioBase.toLocaleString("es-AR")}
       </Text>
+      {item.subastado === "si" ? (
+        <Text style={{ color: "#94a3b8", fontSize: 10, fontWeight: "700", marginTop: 4 }}>
+          SUBASTADO
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -65,7 +79,12 @@ function ItemCard({ item }: { item: ItemCatalogo }) {
 export default function CatalogoScreen() {
   const token = useAuthStore((s) => s.token);
   const insets = useSafeAreaInsets();
-  const { subastaId, titulo } = useLocalSearchParams<{ subastaId: string; titulo: string }>();
+  const { subastaId, categoria, ubicacion } = useLocalSearchParams<{
+    subastaId: string;
+    categoria: string;
+    ubicacion: string;
+  }>();
+  const titulo = `Subasta ${CATEGORIA_LABEL[categoria] ?? categoria ?? ""}`;
 
   const { data, isLoading, refetch, isRefetching, isError } = useQuery({
     queryKey: ["catalogo", subastaId],
@@ -94,9 +113,10 @@ export default function CatalogoScreen() {
             style={{ color: "#0f172a", fontSize: 26, fontWeight: "700", marginBottom: 2 }}
             numberOfLines={1}
           >
-            {titulo ?? "Catálogo"}
+            {titulo}
           </Text>
           <Text style={{ color: "#64748b", fontSize: 14 }}>
+            {ubicacion ? `${ubicacion} · ` : ""}
             {data ? `${data.length} ítem${data.length !== 1 ? "s" : ""}` : ""}
           </Text>
         </View>
@@ -127,9 +147,9 @@ export default function CatalogoScreen() {
         ) : (
           <FlatList
             data={data}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item) => String(item.identificador)}
             numColumns={2}
-            renderItem={({ item }) => <ItemCard item={item} />}
+            renderItem={({ item }) => <ItemCard item={item} subastaId={subastaId} />}
             contentContainerStyle={{
               paddingHorizontal: 18,
               paddingBottom: insets.bottom + 24,

@@ -6,6 +6,13 @@ export type MiProducto = {
   descripcionCatalogo: string | null;
   disponible: "si" | "no";
   fecha: string | null;
+  estado: "pendiente" | "aprobado" | "rechazado";
+  motivo_rechazo: string | null;
+  subasta_id: number | null;
+  fecha_subasta: string | null;
+  sector_nombre: string | null;
+  seguro_compania: string | null;
+  seguro_nro_poliza: string | null;
 };
 
 export type CargarProductoBody = { descripcionCompleta: string };

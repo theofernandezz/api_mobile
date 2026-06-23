@@ -13,27 +13,28 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-function EstadoBadge({ disponible }: { disponible: "si" | "no" }) {
-  const aceptado = disponible === "si";
+const ESTADO_CONFIG: Record<
+  MiProducto["estado"],
+  { label: string; bg: string; color: string }
+> = {
+  pendiente: { label: "Pendiente de revisión", bg: "#fef9c3", color: "#854d0e" },
+  aprobado: { label: "Aceptado", bg: "#dcfce7", color: "#15803d" },
+  rechazado: { label: "Rechazado", bg: "#fee2e2", color: "#b91c1c" },
+};
+
+function EstadoBadge({ estado }: { estado: MiProducto["estado"] }) {
+  const cfg = ESTADO_CONFIG[estado];
   return (
     <View
       style={{
-        backgroundColor: aceptado ? "#dcfce7" : "#fef9c3",
+        backgroundColor: cfg.bg,
         borderRadius: 20,
         paddingHorizontal: 10,
         paddingVertical: 3,
         alignSelf: "flex-start",
       }}
     >
-      <Text
-        style={{
-          color: aceptado ? "#15803d" : "#854d0e",
-          fontSize: 11,
-          fontWeight: "700",
-        }}
-      >
-        {aceptado ? "Aceptado" : "Pendiente"}
-      </Text>
+      <Text style={{ color: cfg.color, fontSize: 11, fontWeight: "700" }}>{cfg.label}</Text>
     </View>
   );
 }
@@ -57,7 +58,7 @@ function ProductoCard({ item }: { item: MiProducto }) {
         <Text style={{ color: "#94a3b8", fontSize: 11, fontWeight: "600" }}>
           #{item.identificador}
         </Text>
-        <EstadoBadge disponible={item.disponible} />
+        <EstadoBadge estado={item.estado} />
       </View>
       <Text
         style={{ color: "#1e293b", fontSize: 14, fontWeight: "600", lineHeight: 20, marginBottom: 4 }}
@@ -65,10 +66,40 @@ function ProductoCard({ item }: { item: MiProducto }) {
       >
         {item.descripcionCompleta}
       </Text>
-      {item.disponible === "si" && item.descripcionCatalogo && item.descripcionCatalogo !== "No Posee" && (
+      {item.estado === "aprobado" && item.descripcionCatalogo && item.descripcionCatalogo !== "No Posee" && (
         <Text style={{ color: "#64748b", fontSize: 12, marginTop: 4 }} numberOfLines={2}>
           Catálogo: {item.descripcionCatalogo}
         </Text>
+      )}
+      {item.estado === "aprobado" && item.subasta_id && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
+          <Ionicons name="hammer-outline" size={13} color="#0369a1" />
+          <Text style={{ color: "#0369a1", fontSize: 12, fontWeight: "600" }}>
+            Asignado a subasta del{" "}
+            {item.fecha_subasta ? new Date(item.fecha_subasta).toLocaleDateString("es-AR") : "—"}
+          </Text>
+        </View>
+      )}
+      {item.estado === "aprobado" && !item.subasta_id && (
+        <Text style={{ color: "#94a3b8", fontSize: 12, marginTop: 6 }}>
+          Aceptado, esperando asignación a una subasta
+        </Text>
+      )}
+      {item.estado === "rechazado" && item.motivo_rechazo && (
+        <View
+          style={{
+            backgroundColor: "#fef2f2",
+            borderRadius: 10,
+            padding: 10,
+            marginTop: 6,
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: 6,
+          }}
+        >
+          <Ionicons name="alert-circle-outline" size={14} color="#b91c1c" />
+          <Text style={{ color: "#b91c1c", fontSize: 12, flex: 1 }}>{item.motivo_rechazo}</Text>
+        </View>
       )}
       {item.fecha && (
         <Text style={{ color: "#94a3b8", fontSize: 11, marginTop: 6 }}>

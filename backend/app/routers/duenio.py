@@ -53,6 +53,7 @@ def cargar_producto(
         descripcionCatalogo=row[2],
         disponible=row[3],
         fecha=row[4],
+        estado="pendiente",
     )
 
 
@@ -68,20 +69,49 @@ def mis_productos(
 
     cursor.execute(
         """
-        SELECT identificador, descripcionCompleta, descripcionCatalogo, disponible, fecha
-        FROM   productos
-        WHERE  duenio = ?
-        ORDER BY identificador DESC
+        SELECT p.identificador, p.descripcionCompleta, p.descripcionCatalogo, p.disponible, p.fecha,
+               rp.aprobado, rp.motivoRechazo,
+               s.identificador, s.fecha,
+               sec.nombreSector,
+               seg.compania, seg.nroPoliza
+        FROM   productos          p
+        LEFT JOIN revisiones_producto rp  ON rp.producto = p.identificador
+        LEFT JOIN itemsCatalogo        ic ON ic.producto = p.identificador
+        LEFT JOIN catalogos             c ON c.identificador = ic.catalogo
+        LEFT JOIN subastas              s ON s.identificador = c.subasta
+        LEFT JOIN producto_sector     psc ON psc.producto = p.identificador
+        LEFT JOIN sectores            sec ON sec.identificador = psc.sector
+        LEFT JOIN seguros              seg ON seg.nroPoliza = p.seguro
+        WHERE  p.duenio = ?
+        ORDER BY p.identificador DESC
         """,
         current_user["persona_id"],
     )
-    return [
-        MiProductoResponse(
-            identificador=r[0],
-            descripcionCompleta=r[1],
-            descripcionCatalogo=r[2],
-            disponible=r[3],
-            fecha=r[4],
+
+    resultado = []
+    for r in cursor.fetchall():
+        aprobado = r[5]
+        if aprobado is None:
+            estado = "pendiente"
+        elif aprobado:
+            estado = "aprobado"
+        else:
+            estado = "rechazado"
+
+        resultado.append(
+            MiProductoResponse(
+                identificador=r[0],
+                descripcionCompleta=r[1],
+                descripcionCatalogo=r[2],
+                disponible=r[3],
+                fecha=r[4],
+                estado=estado,
+                motivo_rechazo=r[6],
+                subasta_id=r[7],
+                fecha_subasta=r[8],
+                sector_nombre=r[9],
+                seguro_compania=r[10],
+                seguro_nro_poliza=r[11],
+            )
         )
-        for r in cursor.fetchall()
-    ]
+    return resultado

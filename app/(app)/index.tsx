@@ -192,11 +192,11 @@ export default function HomeScreen() {
                     onPress={() => router.push("/(app)/duenio/mis-productos")}
                   />
                   <AccionCard
-                    icon="hammer-outline"
-                    titulo="Crear subasta"
-                    descripcion="Registrá una nueva subasta con fecha y categoría"
-                    onPress={() => router.push("/(app)/duenio/crear-subasta")}
-                    color="#7c3aed"
+                    icon="shield-checkmark-outline"
+                    titulo="Seguro y ubicación"
+                    descripcion="Dónde está guardado cada bien y qué póliza lo cubre"
+                    onPress={() => router.push("/(app)/duenio/seguro-ubicacion")}
+                    color="#0369a1"
                   />
                 </>
               ) : rol === "cliente" && esCliente ? (

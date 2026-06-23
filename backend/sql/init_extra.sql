@@ -85,3 +85,45 @@ BEGIN
     )
 END
 GO
+
+-- Resultado real de la inspección de un producto. productos.disponible solo tiene
+-- 'si'/'no', así que no alcanza para distinguir "pendiente" de "rechazado", y no
+-- existe ningún campo para el motivo de rechazo.
+IF OBJECT_ID('revisiones_producto', 'U') IS NULL
+BEGIN
+    CREATE TABLE revisiones_producto (
+        identificador  INT IDENTITY(1,1) NOT NULL,
+        producto       INT NOT NULL,
+        aprobado       BIT NOT NULL,
+        motivoRechazo  VARCHAR(500) NULL,
+        fecha          DATETIME NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT pk_revisiones_producto PRIMARY KEY (identificador),
+        CONSTRAINT uq_revisiones_producto_producto UNIQUE (producto),
+        CONSTRAINT fk_revisiones_producto_productos FOREIGN KEY (producto) REFERENCES productos(identificador)
+    )
+END
+GO
+
+-- Dónde está guardado físicamente el bien aceptado. sectores es una tabla de cátedra
+-- sin ningún FK que la use todavía.
+IF OBJECT_ID('producto_sector', 'U') IS NULL
+BEGIN
+    CREATE TABLE producto_sector (
+        producto INT NOT NULL,
+        sector   INT NOT NULL,
+        CONSTRAINT pk_producto_sector PRIMARY KEY (producto),
+        CONSTRAINT fk_producto_sector_productos FOREIGN KEY (producto) REFERENCES productos(identificador),
+        CONSTRAINT fk_producto_sector_sectores  FOREIGN KEY (sector)   REFERENCES sectores(identificador)
+    )
+END
+GO
+
+-- Sectores de depósito de ejemplo (la tabla de cátedra existe pero nadie la pobló).
+IF NOT EXISTS (SELECT 1 FROM sectores)
+BEGIN
+    INSERT INTO sectores (nombreSector, codigoSector) VALUES
+        ('Depósito Central', 'DEP-A'),
+        ('Depósito Norte', 'DEP-B'),
+        ('Sala de Subastas', 'SALA-1');
+END
+GO

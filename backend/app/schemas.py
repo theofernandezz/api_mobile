@@ -122,11 +122,14 @@ class PujaResponse(BaseModel):
 class ProductoRevisarBody(BaseModel):
     aprobado: bool
     descripcion_catalogo: str | None = Field(default=None, max_length=500)
+    motivo_rechazo: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
-    def descripcion_requerida_si_aprobado(self) -> "ProductoRevisarBody":
+    def descripcion_o_motivo_segun_corresponda(self) -> "ProductoRevisarBody":
         if self.aprobado and not self.descripcion_catalogo:
             raise ValueError("descripcion_catalogo es obligatoria cuando aprobado=true")
+        if not self.aprobado and not self.motivo_rechazo:
+            raise ValueError("motivo_rechazo es obligatorio cuando aprobado=false")
         return self
 
 
@@ -159,3 +162,61 @@ class MiProductoResponse(BaseModel):
     descripcionCatalogo: str | None
     disponible: str
     fecha: date | None
+    estado: Literal["pendiente", "aprobado", "rechazado"]
+    motivo_rechazo: str | None = None
+    subasta_id: int | None = None
+    fecha_subasta: date | None = None
+    sector_nombre: str | None = None
+    seguro_compania: str | None = None
+    seguro_nro_poliza: str | None = None
+
+
+class AsistenteResponse(BaseModel):
+    identificador: int
+    numeroPostor: int
+
+
+class MiPujaResponse(BaseModel):
+    identificador: int
+    item: int
+    descripcionProducto: str
+    subasta_id: int
+    categoria_subasta: str
+    fecha_subasta: date | None
+    importe: float
+    estado: Literal["ganando", "superada", "finalizada"]
+
+
+class AsignarSubastaBody(BaseModel):
+    subasta_id: int
+    precio_base: float = Field(gt=0.01)
+    comision: float = Field(gt=0.01)
+
+
+class AsignarSubastaResponse(BaseModel):
+    item_identificador: int
+    producto: int
+    subasta_id: int
+    precioBase: float
+    comision: float
+
+
+class SectorResponse(BaseModel):
+    identificador: int
+    nombreSector: str
+    codigoSector: str | None
+
+
+class AsignarUbicacionSeguroBody(BaseModel):
+    sector_id: int
+    nro_poliza: str = Field(min_length=1, max_length=50)
+    compania: str = Field(min_length=1, max_length=100)
+    importe: float = Field(gt=0)
+    poliza_combinada: Literal["si", "no"] = "no"
+
+
+class AsignarUbicacionSeguroResponse(BaseModel):
+    producto: int
+    sector_nombre: str
+    seguro_compania: str
+    seguro_nro_poliza: str

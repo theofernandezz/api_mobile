@@ -13,8 +13,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+const CATEGORIA_LABEL: Record<string, string> = {
+  comun: "Común",
+  especial: "Especial",
+  plata: "Plata",
+  oro: "Oro",
+  platino: "Platino",
+};
+
 function EstadoBadge({ estado }: { estado: string }) {
-  const activa = estado === "activa";
+  const activa = estado === "abierta";
   return (
     <View
       style={{
@@ -33,7 +41,7 @@ function EstadoBadge({ estado }: { estado: string }) {
           textTransform: "capitalize",
         }}
       >
-        {estado}
+        {activa ? "Abierta" : "Cerrada"}
       </Text>
     </View>
   );
@@ -45,7 +53,11 @@ function SubastaCard({ item }: { item: Subasta }) {
       onPress={() =>
         router.push({
           pathname: "/(app)/cliente/catalogo",
-          params: { subastaId: item.id, titulo: item.titulo },
+          params: {
+            subastaId: item.identificador,
+            categoria: item.categoria,
+            ubicacion: item.ubicacion ?? "",
+          },
         })
       }
       style={({ pressed }) => ({
@@ -73,10 +85,16 @@ function SubastaCard({ item }: { item: Subasta }) {
           style={{ color: "#1e293b", fontSize: 15, fontWeight: "700", flex: 1, marginRight: 8 }}
           numberOfLines={2}
         >
-          {item.titulo}
+          Subasta {CATEGORIA_LABEL[item.categoria] ?? item.categoria}
         </Text>
         <EstadoBadge estado={item.estado} />
       </View>
+      {item.ubicacion ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 }}>
+          <Ionicons name="location-outline" size={13} color="#94a3b8" />
+          <Text style={{ color: "#94a3b8", fontSize: 12 }}>{item.ubicacion}</Text>
+        </View>
+      ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Ionicons name="calendar-outline" size={13} color="#94a3b8" />
         <Text style={{ color: "#94a3b8", fontSize: 12 }}>
@@ -84,7 +102,8 @@ function SubastaCard({ item }: { item: Subasta }) {
             day: "2-digit",
             month: "long",
             year: "numeric",
-          })}
+          })}{" "}
+          · {item.hora.slice(0, 5)}
         </Text>
       </View>
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: 10 }}>
@@ -157,7 +176,7 @@ export default function ListadoSubastasScreen() {
         ) : (
           <FlatList
             data={data}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item) => String(item.identificador)}
             renderItem={({ item }) => <SubastaCard item={item} />}
             contentContainerStyle={{
               paddingHorizontal: 24,

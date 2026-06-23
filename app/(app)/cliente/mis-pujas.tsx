@@ -58,6 +58,14 @@ function EstadoBadge({ estado }: { estado: MiPuja["estado"] }) {
   );
 }
 
+const CATEGORIA_LABEL: Record<string, string> = {
+  comun: "Común",
+  especial: "Especial",
+  plata: "Plata",
+  oro: "Oro",
+  platino: "Platino",
+};
+
 function PujaCard({ item }: { item: MiPuja }) {
   return (
     <View
@@ -85,26 +93,26 @@ function PujaCard({ item }: { item: MiPuja }) {
           style={{ color: "#1e293b", fontSize: 14, fontWeight: "600", flex: 1, marginRight: 8 }}
           numberOfLines={2}
         >
-          {item.itemDescripcion}
+          {item.descripcionProducto}
         </Text>
         <EstadoBadge estado={item.estado} />
       </View>
-      {item.suastaTitulo ? (
-        <Text style={{ color: "#64748b", fontSize: 12, marginBottom: 8 }}>
-          {item.suastaTitulo}
-        </Text>
-      ) : null}
+      <Text style={{ color: "#64748b", fontSize: 12, marginBottom: 8 }}>
+        Subasta {CATEGORIA_LABEL[item.categoria_subasta] ?? item.categoria_subasta}
+      </Text>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={{ color: "#1e3a8a", fontSize: 18, fontWeight: "800" }}>
-          ${item.monto.toLocaleString("es-AR")}
+          ${item.importe.toLocaleString("es-AR")}
         </Text>
-        <Text style={{ color: "#94a3b8", fontSize: 11 }}>
-          {new Date(item.fecha).toLocaleDateString("es-AR", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          })}
-        </Text>
+        {item.fecha_subasta ? (
+          <Text style={{ color: "#94a3b8", fontSize: 11 }}>
+            {new Date(item.fecha_subasta).toLocaleDateString("es-AR", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
@@ -171,7 +179,7 @@ export default function MisPujasScreen() {
         ) : (
           <FlatList
             data={data}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={(item) => String(item.identificador)}
             renderItem={({ item }) => <PujaCard item={item} />}
             contentContainerStyle={{
               paddingHorizontal: 24,
