@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   db:
     image: mcr.microsoft.com/azure-sql-edge:latest
@@ -20,7 +18,9 @@ services:
       - ./backend/.env
     environment:
       # dentro del contenedor la DB se resuelve por el nombre del servicio, no localhost
-      db_server: db
+      # debe coincidir exactamente con la mayúscula de DB_SERVER en .env, si no
+      # coexisten como dos variables de entorno distintas y gana la del .env
+      DB_SERVER: db
     depends_on:
       - db
     volumes:
