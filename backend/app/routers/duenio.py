@@ -4,7 +4,7 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..database import get_db
-from ..schemas import MiProductoResponse, ProductoCreateBody
+from ..schemas import CuentaCobroDuenioBody, CuentaCobroDuenioResponse, MiProductoResponse, ProductoCreateBody
 from .auth import _get_current_user
 
 router = APIRouter(prefix="/duenio", tags=["duenio"])
@@ -151,3 +151,42 @@ def mis_productos(
             )
         )
     return resultado
+
+
+@router.get("/cuenta-cobro", response_model=CuentaCobroDuenioResponse | None)
+def obtener_cuenta_cobro(
+    current_user: dict = Depends(_get_current_user),
+    db: pyodbc.Connection = Depends(get_db),
+):
+    cursor = db.cursor()
+    cursor.execute(
+        "SELECT duenio, datosFicticios, moneda, pais FROM cuenta_cobro_duenio WHERE duenio = ?",
+        current_user["persona_id"],
+    )
+    row = cursor.fetchone()
+    if not row:
+        return None
+    return CuentaCobroDuenioResponse(duenio=row[0], datos_ficticios=row[1], moneda=row[2], pais=row[3])
+
+
+@router.post("/cuenta-cobro", response_model=CuentaCobroDuenioResponse, status_code=201)
+def declarar_cuenta_cobro(
+    body: CuentaCobroDuenioBody,
+    current_user: dict = Depends(_get_current_user),
+    db: pyodbc.Connection = Depends(get_db),
+):
+    """El dueño necesita declarar esta cuenta antes de que cualquiera de sus
+    productos pueda asignarse a una subasta (ver productos.py:asignar_subasta)."""
+    cursor = db.cursor()
+    cursor.execute("DELETE FROM cuenta_cobro_duenio WHERE duenio = ?", current_user["persona_id"])
+    cursor.execute(
+        """
+        INSERT INTO cuenta_cobro_duenio (duenio, datosFicticios, moneda, pais)
+        OUTPUT INSERTED.duenio, INSERTED.datosFicticios, INSERTED.moneda, INSERTED.pais
+        VALUES (?, ?, ?, ?)
+        """,
+        current_user["persona_id"], body.datos_ficticios, body.moneda, body.pais,
+    )
+    row = cursor.fetchone()
+    db.commit()
+    return CuentaCobroDuenioResponse(duenio=row[0], datos_ficticios=row[1], moneda=row[2], pais=row[3])

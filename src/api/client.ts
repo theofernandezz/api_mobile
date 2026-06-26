@@ -11,16 +11,25 @@ export class ApiError extends Error {
   }
 }
 
+function extraerMensaje(detail: unknown, status: number): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail.map((e) => e?.msg ?? JSON.stringify(e)).join(" / ");
+  }
+  return `HTTP ${status}`;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   try {
     const res = await fetch(`${BASE_URL}${path}`, {
-      headers: { "Content-Type": "application/json", ...options.headers },
       ...options,
+      headers: { "Content-Type": "application/json", ...options.headers },
     });
 
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      throw new ApiError(body.detail ?? `HTTP ${res.status}`, res.status, body.detail);
+      const code = typeof body.detail === "string" ? body.detail : undefined;
+      throw new ApiError(extraerMensaje(body.detail, res.status), res.status, code);
     }
 
     return res.json() as Promise<T>;

@@ -11,6 +11,7 @@ from ..schemas import (
     ProductoRevisarResponse,
     SectorResponse,
 )
+from ..services.cierre import cerrar_item_si_corresponde
 
 router = APIRouter(tags=["productos"])
 
@@ -86,12 +87,24 @@ def asignar_subasta(
 ):
     cursor = db.cursor()
 
-    cursor.execute("SELECT disponible FROM productos WHERE identificador = ?", producto_id)
+    cursor.execute("SELECT disponible, duenio FROM productos WHERE identificador = ?", producto_id)
     row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
     if row[0] != "si":
         raise HTTPException(status_code=400, detail="El producto todavía no fue aprobado")
+    duenio_id = row[1]
+
+    # La regla de negocio sigue existiendo (el dueño necesita una cuenta declarada
+    # antes de que la subasta empiece): si todavía no la cargó, se la creamos con
+    # datos por default en vez de frenar el alta. La puede reemplazar después con
+    # POST /duenio/cuenta-cobro.
+    cursor.execute("SELECT 1 FROM cuenta_cobro_duenio WHERE duenio = ?", duenio_id)
+    if not cursor.fetchone():
+        cursor.execute(
+            "INSERT INTO cuenta_cobro_duenio (duenio, datosFicticios, moneda) VALUES (?, ?, 'ARS')",
+            duenio_id, f"CBU-AUTO-{duenio_id}",
+        )
 
     cursor.execute("SELECT 1 FROM itemsCatalogo WHERE producto = ?", producto_id)
     if cursor.fetchone():
@@ -129,6 +142,11 @@ def asignar_subasta(
         catalogo_id, producto_id, body.precio_base, body.comision,
     )
     item_row = cursor.fetchone()
+
+    cursor.execute(
+        "INSERT INTO item_cierre (item, cierre) VALUES (?, DATEADD(SECOND, ?, GETDATE()))",
+        item_row[0], body.duracion_segundos,
+    )
     db.commit()
 
     return AsignarSubastaResponse(
@@ -138,6 +156,25 @@ def asignar_subasta(
         precioBase=float(item_row[1]),
         comision=float(item_row[2]),
     )
+
+
+@router.post("/items/{item_id}/cerrar-ahora", status_code=200)
+def cerrar_item_ahora(item_id: int, db: pyodbc.Connection = Depends(get_db)):
+    """Fuerza el cierre inmediato de un item, sin esperar al timer. Pensado para demos."""
+    cursor = db.cursor()
+    cursor.execute("SELECT 1 FROM itemsCatalogo WHERE identificador = ?", item_id)
+    if not cursor.fetchone():
+        raise HTTPException(status_code=404, detail="Item no encontrado")
+
+    cursor.execute(
+        """
+        UPDATE item_cierre SET cierre = GETDATE() WHERE item = ?
+        IF @@ROWCOUNT = 0 INSERT INTO item_cierre (item, cierre) VALUES (?, GETDATE())
+        """,
+        item_id, item_id,
+    )
+    cerrar_item_si_corresponde(db, item_id)
+    return {"mensaje": "Item cerrado"}
 
 
 @router.post(

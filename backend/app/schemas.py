@@ -1,4 +1,4 @@
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -48,6 +48,7 @@ class MeResponse(BaseModel):
     estado_credencial: str
     es_cliente: bool
     es_duenio: bool
+    monto_multas_pendientes: float = 0
 
 
 class AprobarBody(BaseModel):
@@ -73,6 +74,7 @@ class SubastaCreateBody(BaseModel):
     hora: time
     categoria: Literal["comun", "especial", "plata", "oro", "platino"]
     ubicacion: str | None = Field(default=None, max_length=350)
+    moneda: Literal["ARS", "USD"] = "ARS"
 
     @field_validator("fecha")
     @classmethod
@@ -93,6 +95,7 @@ class SubastaResponse(BaseModel):
     estado: str
     ubicacion: str | None
     categoria: str
+    moneda: Literal["ARS", "USD"]
 
 
 class ItemCatalogoResponse(BaseModel):
@@ -103,6 +106,11 @@ class ItemCatalogoResponse(BaseModel):
     precioBase: float
     comision: float
     subastado: str
+    segundos_restantes: int | None
+    moneda: Literal["ARS", "USD"]
+    subasta_id: int
+    categoria_subasta: str | None = None
+    fecha_subasta: date | None = None
 
 
 class PujaCreateBody(BaseModel):
@@ -150,6 +158,8 @@ class ItemDetalleResponse(BaseModel):
     duenio_nombre: str
     fotos: list[str]
     mejor_oferta: float | None
+    segundos_restantes: int | None
+    moneda: Literal["ARS", "USD"]
 
 
 class ProductoCreateBody(BaseModel):
@@ -196,13 +206,18 @@ class MiPujaResponse(BaseModel):
     categoria_subasta: str
     fecha_subasta: date | None
     importe: float
-    estado: Literal["ganando", "superada", "finalizada"]
+    estado: Literal["ganando", "superada", "finalizada", "ganada"]
+    comision: float | None = None
+    costo_envio: float | None = None
+    total_a_pagar: float | None = None
+    direccion_envio: str | None = None
 
 
 class AsignarSubastaBody(BaseModel):
     subasta_id: int
     precio_base: float = Field(gt=0.01)
     comision: float = Field(gt=0.01)
+    duracion_segundos: int = Field(default=30, ge=5, le=604800)
 
 
 class AsignarSubastaResponse(BaseModel):
@@ -232,3 +247,62 @@ class AsignarUbicacionSeguroResponse(BaseModel):
     sector_nombre: str
     seguro_compania: str
     seguro_nro_poliza: str
+
+
+class MedioPagoCreateBody(BaseModel):
+    tipo: Literal["cuenta_bancaria", "tarjeta", "cheque_certificado"]
+    moneda: Literal["ARS", "USD"] = "ARS"
+    datos_ficticios: str = Field(min_length=1, max_length=50)
+    monto_garantia: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def garantia_solo_para_cheque(self):
+        if self.tipo == "cheque_certificado" and self.monto_garantia is None:
+            raise ValueError("Un cheque certificado necesita un monto de garantía")
+        if self.tipo != "cheque_certificado" and self.monto_garantia is not None:
+            raise ValueError("El monto de garantía solo aplica a cheques certificados")
+        return self
+
+
+class MedioPagoResponse(BaseModel):
+    identificador: int
+    tipo: Literal["cuenta_bancaria", "tarjeta", "cheque_certificado"]
+    moneda: Literal["ARS", "USD"]
+    datos_ficticios: str
+    monto_garantia: float | None
+    estado: Literal["pendiente", "verificado", "rechazado"]
+    motivo_rechazo: str | None = None
+
+
+class MedioPagoVerificarBody(BaseModel):
+    verificado: bool
+    motivo_rechazo: str | None = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def motivo_obligatorio_si_rechaza(self) -> "MedioPagoVerificarBody":
+        if not self.verificado and not self.motivo_rechazo:
+            raise ValueError("motivo_rechazo es obligatorio cuando verificado=false")
+        return self
+
+
+class CuentaCobroDuenioBody(BaseModel):
+    datos_ficticios: str = Field(min_length=1, max_length=50)
+    moneda: Literal["ARS", "USD"] = "ARS"
+    pais: str | None = Field(default=None, max_length=100)
+
+
+class CuentaCobroDuenioResponse(BaseModel):
+    duenio: int
+    datos_ficticios: str
+    moneda: Literal["ARS", "USD"]
+    pais: str | None
+
+
+class MultaResponse(BaseModel):
+    identificador: int
+    registro_subasta_id: int
+    importe: float
+    fecha_generada: datetime
+    fecha_limite: datetime
+    pagada: bool
+    descripcionProducto: str | None = None

@@ -18,6 +18,7 @@ from ..schemas import (
     RegistroEtapa1Response,
     RegistroEtapa2Body,
 )
+from ..services.multas import verificar_activo
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 bearer = HTTPBearer()
@@ -54,6 +55,12 @@ def _get_current_user(
         raise HTTPException(status_code=401, detail="Token inválido o expirado")
 
     persona_id = int(payload["sub"])
+
+    # Etapa 3 de incumplimiento: bloquea TODO, no solo pujar. Se chequea en cada
+    # request autenticado, no solo en login, para que una cuenta ya bloqueada a
+    # mitad de sesión no pueda seguir usando un token todavía vigente.
+    verificar_activo(db, persona_id)
+
     cursor = db.cursor()
     cursor.execute(
         """
@@ -72,6 +79,9 @@ def _get_current_user(
     if not row:
         raise HTTPException(status_code=401, detail="Usuario no encontrado")
 
+    cursor.execute("SELECT COALESCE(SUM(importe), 0) FROM multas WHERE cliente = ? AND pagada = 0", persona_id)
+    monto_multas_pendientes = float(cursor.fetchone()[0])
+
     return {
         "persona_id": row[0],
         "nombre": row[1],
@@ -81,6 +91,7 @@ def _get_current_user(
         "estado_credencial": row[5],
         "es_cliente": bool(row[6]),
         "es_duenio": bool(row[7]),
+        "monto_multas_pendientes": monto_multas_pendientes,
     }
 
 
@@ -178,6 +189,8 @@ def login(body: LoginBody, db: pyodbc.Connection = Depends(get_db)):
         raise HTTPException(status_code=403, detail="Cuenta rechazada")
     if not _verify_password(body.password, password_hash):
         raise HTTPException(status_code=401, detail="Credenciales inválidas")
+
+    verificar_activo(db, persona_id)
 
     return LoginResponse(access_token=_create_jwt(persona_id, body.email))
 

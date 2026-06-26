@@ -59,16 +59,62 @@ BEGIN
 END
 GO
 
--- Medios de pago simulados de un cliente (no se guarda info real de tarjeta).
+-- Medios de pago de un cliente (no se guarda info real de cuenta/tarjeta).
+-- Tipos según la consigna: cuenta_bancaria (con fondos reservados), tarjeta
+-- (nacional o internacional) y cheque_certificado (el único con tope de garantía).
+-- No alcanza con que el cliente lo cargue: la empresa lo tiene que verificar antes
+-- de que sirva para pujar (estado pendiente/verificado/rechazado, mismo patrón que
+-- revisiones_producto). Si ya existía con el esquema viejo (sin columna 'estado'),
+-- se recrea: es una tabla propia sin datos reales todavía, no de cátedra.
+IF OBJECT_ID('mediosDePago', 'U') IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'mediosDePago' AND COLUMN_NAME = 'estado')
+BEGIN
+    DROP TABLE mediosDePago;
+END
+GO
+
 IF OBJECT_ID('mediosDePago', 'U') IS NULL
 BEGIN
     CREATE TABLE mediosDePago (
         identificador  INT IDENTITY(1,1) NOT NULL,
         cliente        INT NOT NULL,
-        tipo           VARCHAR(20) NOT NULL CHECK (tipo IN ('tarjeta', 'transferencia')),
+        tipo           VARCHAR(20) NOT NULL CHECK (tipo IN ('cuenta_bancaria', 'tarjeta', 'cheque_certificado')),
+        moneda         VARCHAR(5) NOT NULL CHECK (moneda IN ('ARS', 'USD')) DEFAULT 'ARS',
         datosFicticios VARCHAR(50) NOT NULL,
+        montoGarantia  DECIMAL(12, 2) NULL,
+        estado         VARCHAR(20) NOT NULL CHECK (estado IN ('pendiente', 'verificado', 'rechazado')) DEFAULT 'pendiente',
+        motivoRechazo  VARCHAR(500) NULL,
         CONSTRAINT pk_mediosDePago PRIMARY KEY (identificador),
         CONSTRAINT fk_mediosDePago_clientes FOREIGN KEY (cliente) REFERENCES clientes(identificador)
+    )
+END
+GO
+
+-- Cuenta del dueño para cobrar el producido de la venta (puede ser del exterior).
+-- La consigna exige declararla antes de que la subasta empiece: se valida al
+-- asignar el producto a una subasta (productos.py:asignar_subasta).
+IF OBJECT_ID('cuenta_cobro_duenio', 'U') IS NULL
+BEGIN
+    CREATE TABLE cuenta_cobro_duenio (
+        duenio         INT NOT NULL,
+        datosFicticios VARCHAR(50) NOT NULL,
+        moneda         VARCHAR(5) NOT NULL CHECK (moneda IN ('ARS', 'USD')) DEFAULT 'ARS',
+        pais           VARCHAR(100) NULL,
+        CONSTRAINT pk_cuenta_cobro_duenio PRIMARY KEY (duenio),
+        CONSTRAINT fk_cuenta_cobro_duenio_duenios FOREIGN KEY (duenio) REFERENCES duenios(identificador)
+    )
+END
+GO
+
+-- Moneda de la subasta. subastas es de cátedra y no tiene este campo; si es 'USD'
+-- pujos.py exige que el cliente tenga un medio de pago verificado en dólares.
+IF OBJECT_ID('subasta_moneda', 'U') IS NULL
+BEGIN
+    CREATE TABLE subasta_moneda (
+        subasta INT NOT NULL,
+        moneda  VARCHAR(5) NOT NULL CHECK (moneda IN ('ARS', 'USD')) DEFAULT 'ARS',
+        CONSTRAINT pk_subasta_moneda PRIMARY KEY (subasta),
+        CONSTRAINT fk_subasta_moneda_subastas FOREIGN KEY (subasta) REFERENCES subastas(identificador)
     )
 END
 GO
@@ -143,6 +189,60 @@ BEGIN
         documento     VARBINARY(MAX) NULL,
         CONSTRAINT pk_detalle_producto PRIMARY KEY (producto),
         CONSTRAINT fk_detalle_producto_productos FOREIGN KEY (producto) REFERENCES productos(identificador)
+    )
+END
+GO
+
+-- Hora real de cierre de la puja por ítem. Sin esto un item quedaba abierto para
+-- siempre (subastado solo se podía setear a mano, nada lo cerraba automáticamente).
+IF OBJECT_ID('item_cierre', 'U') IS NULL
+BEGIN
+    CREATE TABLE item_cierre (
+        item   INT NOT NULL,
+        cierre DATETIME NOT NULL,
+        CONSTRAINT pk_item_cierre PRIMARY KEY (item),
+        CONSTRAINT fk_item_cierre_itemsCatalogo FOREIGN KEY (item) REFERENCES itemsCatalogo(identificador)
+    )
+END
+GO
+
+-- Multa por incumplimiento de pago tras ganar una subasta: 10% del importe ganado,
+-- con 72hs para abonarla. Etapa 2 (derivación judicial) queda fuera del alcance de
+-- la app por consigna explícita, no se modela. Etapa 3 (bloqueo total) tampoco
+-- necesita una columna propia: ya existe personas.estado ('activo'/'incativo' — sic,
+-- es un typo del esquema de cátedra, no nuestro) y basta con setearlo ahí.
+-- No hay pasarela de pago real, así que el incumplimiento se marca manualmente
+-- (simulando lo que en producción dispararía un timeout de pago no recibido).
+IF OBJECT_ID('multas', 'U') IS NOT NULL
+   AND EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'multas' AND COLUMN_NAME = 'judicializado')
+BEGIN
+    DECLARE @default_name NVARCHAR(200);
+    SELECT @default_name = dc.name
+    FROM   sys.default_constraints dc
+    JOIN   sys.columns c ON c.default_object_id = dc.object_id
+    WHERE  dc.parent_object_id = OBJECT_ID('multas') AND c.name = 'judicializado';
+
+    IF @default_name IS NOT NULL
+        EXEC('ALTER TABLE multas DROP CONSTRAINT ' + @default_name);
+
+    ALTER TABLE multas DROP COLUMN judicializado;
+END
+GO
+
+IF OBJECT_ID('multas', 'U') IS NULL
+BEGIN
+    CREATE TABLE multas (
+        identificador    INT IDENTITY(1,1) NOT NULL,
+        registroSubasta  INT NOT NULL,
+        cliente          INT NOT NULL,
+        importe          DECIMAL(12, 2) NOT NULL,
+        fechaGenerada    DATETIME NOT NULL DEFAULT GETDATE(),
+        fechaLimite      DATETIME NOT NULL,
+        pagada           BIT NOT NULL DEFAULT 0,
+        CONSTRAINT pk_multas PRIMARY KEY (identificador),
+        CONSTRAINT uq_multas_registroSubasta UNIQUE (registroSubasta),
+        CONSTRAINT fk_multas_registroDeSubasta FOREIGN KEY (registroSubasta) REFERENCES registroDeSubasta(identificador),
+        CONSTRAINT fk_multas_clientes FOREIGN KEY (cliente) REFERENCES clientes(identificador)
     )
 END
 GO

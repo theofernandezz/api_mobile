@@ -35,6 +35,12 @@ const ESTADO_CONFIG: Record<
     color: "#64748b",
     icon: "checkmark-done-outline",
   },
+  ganada: {
+    label: "¡Ganaste!",
+    bg: "#dbeafe",
+    color: "#1e3a8a",
+    icon: "trophy-outline",
+  },
 };
 
 function EstadoBadge({ estado }: { estado: MiPuja["estado"] }) {
@@ -114,6 +120,62 @@ function PujaCard({ item }: { item: MiPuja }) {
           </Text>
         ) : null}
       </View>
+
+      {item.estado === "ganada" && (
+        <View
+          style={{
+            marginTop: 12,
+            paddingTop: 12,
+            borderTopWidth: 1,
+            borderTopColor: "#e2e8f0",
+          }}
+        >
+          <Text style={{ color: "#1e3a8a", fontSize: 12, fontWeight: "700", marginBottom: 8 }}>
+            MENSAJE DE PAGO
+          </Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+            <Text style={{ color: "#64748b", fontSize: 13 }}>Oferta ganadora</Text>
+            <Text style={{ color: "#0f172a", fontSize: 13 }}>
+              ${item.importe.toLocaleString("es-AR")}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+            <Text style={{ color: "#64748b", fontSize: 13 }}>Comisión</Text>
+            <Text style={{ color: "#0f172a", fontSize: 13 }}>
+              ${item.comision?.toLocaleString("es-AR")}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 8 }}>
+            <Text style={{ color: "#64748b", fontSize: 13 }}>Envío</Text>
+            <Text style={{ color: "#0f172a", fontSize: 13 }}>
+              ${item.costo_envio?.toLocaleString("es-AR")}
+            </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              paddingTop: 8,
+              borderTopWidth: 1,
+              borderTopColor: "#e2e8f0",
+              marginBottom: 8,
+            }}
+          >
+            <Text style={{ color: "#0f172a", fontSize: 14, fontWeight: "700" }}>Total a pagar</Text>
+            <Text style={{ color: "#1e3a8a", fontSize: 14, fontWeight: "800" }}>
+              ${item.total_a_pagar?.toLocaleString("es-AR")}
+            </Text>
+          </View>
+          {item.direccion_envio ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Ionicons name="location-outline" size={13} color="#94a3b8" />
+              <Text style={{ color: "#94a3b8", fontSize: 12 }}>
+                Se envía a: {item.direccion_envio}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }

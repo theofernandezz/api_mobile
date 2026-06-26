@@ -12,6 +12,8 @@ from ..schemas import (
     SubastaCreateBody,
     SubastaResponse,
 )
+from ..services.cierre import cerrar_item_si_corresponde
+from ..services.multas import verificar_sin_multas_pendientes
 from .auth import _get_current_user
 
 router = APIRouter(tags=["subastas"])
@@ -45,6 +47,7 @@ def crear_subasta(
         body.fecha, body.hora, body.ubicacion, body.categoria,
     )
     subasta_id = cursor.fetchone()[0]
+    cursor.execute("INSERT INTO subasta_moneda (subasta, moneda) VALUES (?, ?)", subasta_id, body.moneda)
     db.commit()
 
     return SubastaResponse(
@@ -54,6 +57,7 @@ def crear_subasta(
         estado="abierta",
         ubicacion=body.ubicacion,
         categoria=body.categoria,
+        moneda=body.moneda,
     )
 
 
@@ -68,9 +72,11 @@ def listar_subastas(
 
     cursor.execute(
         """
-        SELECT identificador, fecha, hora, estado, ubicacion, categoria
-        FROM   subastas
-        WHERE  estado = 'abierta'
+        SELECT s.identificador, s.fecha, s.hora, s.estado, s.ubicacion, s.categoria,
+               COALESCE(sm.moneda, 'ARS')
+        FROM   subastas s
+        LEFT JOIN subasta_moneda sm ON sm.subasta = s.identificador
+        WHERE  s.estado = 'abierta'
         """
     )
     subastas = [
@@ -81,6 +87,7 @@ def listar_subastas(
             estado=row[3],
             ubicacion=row[4],
             categoria=row[5],
+            moneda=row[6],
         )
         for row in cursor.fetchall()
         if JERARQUIA_CATEGORIA[row[5]] <= rango_cliente
@@ -95,6 +102,7 @@ def inscribirme(
     db: pyodbc.Connection = Depends(get_db),
 ):
     cursor = db.cursor()
+    verificar_sin_multas_pendientes(db, current_user["persona_id"])
     categoria_cliente = _get_categoria_cliente(cursor, current_user["persona_id"])
     rango_cliente = JERARQUIA_CATEGORIA[categoria_cliente]
 
@@ -147,20 +155,34 @@ def catalogo_subasta(
     categoria_cliente = _get_categoria_cliente(cursor, current_user["persona_id"])
     rango_cliente = JERARQUIA_CATEGORIA[categoria_cliente]
 
-    cursor.execute("SELECT categoria FROM subastas WHERE identificador = ?", subasta_id)
+    cursor.execute(
+        "SELECT s.categoria, COALESCE(sm.moneda, 'ARS') FROM subastas s LEFT JOIN subasta_moneda sm ON sm.subasta = s.identificador WHERE s.identificador = ?",
+        subasta_id,
+    )
     row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Subasta no encontrada")
     if JERARQUIA_CATEGORIA[row[0]] > rango_cliente:
         raise HTTPException(status_code=403, detail="Tu categoría no permite ver esta subasta")
+    moneda_subasta = row[1]
+
+    cursor.execute(
+        "SELECT ic.identificador FROM itemsCatalogo ic JOIN catalogos c ON c.identificador = ic.catalogo WHERE c.subasta = ?",
+        subasta_id,
+    )
+    item_ids = [r[0] for r in cursor.fetchall()]
+    for item_id in item_ids:
+        cerrar_item_si_corresponde(db, item_id)
 
     cursor.execute(
         """
         SELECT ic.identificador, ic.producto, p.descripcionCompleta, p.descripcionCatalogo,
-               ic.precioBase, ic.comision, ic.subastado
+               ic.precioBase, ic.comision, ic.subastado,
+               DATEDIFF(SECOND, GETDATE(), ice.cierre)
         FROM   itemsCatalogo ic
         JOIN   catalogos     c ON c.identificador = ic.catalogo
         JOIN   productos     p ON p.identificador = ic.producto
+        LEFT JOIN item_cierre ice ON ice.item = ic.identificador
         WHERE  c.subasta = ?
         """,
         subasta_id,
@@ -174,8 +196,71 @@ def catalogo_subasta(
             precioBase=float(r[4]),
             comision=float(r[5]),
             subastado=r[6],
+            segundos_restantes=max(0, r[7]) if r[7] is not None else None,
+            moneda=moneda_subasta,
+            subasta_id=subasta_id,
         )
         for r in cursor.fetchall()
+    ]
+
+
+@router.get("/catalogo", response_model=list[ItemCatalogoResponse])
+def catalogo_general(
+    current_user: dict = Depends(_get_current_user),
+    db: pyodbc.Connection = Depends(get_db),
+):
+    """Junta los ítems de TODAS las subastas abiertas en una sola lista, para no
+    tener que entrar subasta por subasta a buscar un producto puntual."""
+    cursor = db.cursor()
+    categoria_cliente = _get_categoria_cliente(cursor, current_user["persona_id"])
+    rango_cliente = JERARQUIA_CATEGORIA[categoria_cliente]
+
+    cursor.execute(
+        """
+        SELECT ic.identificador
+        FROM   itemsCatalogo ic
+        JOIN   catalogos     c ON c.identificador = ic.catalogo
+        JOIN   subastas      s ON s.identificador = c.subasta
+        WHERE  s.estado = 'abierta'
+        """
+    )
+    item_ids = [r[0] for r in cursor.fetchall()]
+    for item_id in item_ids:
+        cerrar_item_si_corresponde(db, item_id)
+
+    cursor.execute(
+        """
+        SELECT ic.identificador, ic.producto, p.descripcionCompleta, p.descripcionCatalogo,
+               ic.precioBase, ic.comision, ic.subastado,
+               DATEDIFF(SECOND, GETDATE(), ice.cierre),
+               COALESCE(sm.moneda, 'ARS'), s.identificador, s.categoria, s.fecha
+        FROM   itemsCatalogo ic
+        JOIN   catalogos     c ON c.identificador = ic.catalogo
+        JOIN   subastas      s ON s.identificador = c.subasta
+        JOIN   productos     p ON p.identificador = ic.producto
+        LEFT JOIN item_cierre ice ON ice.item = ic.identificador
+        LEFT JOIN subasta_moneda sm ON sm.subasta = s.identificador
+        WHERE  s.estado = 'abierta'
+        ORDER BY ic.identificador DESC
+        """
+    )
+    return [
+        ItemCatalogoResponse(
+            identificador=r[0],
+            producto=r[1],
+            descripcionCompleta=r[2],
+            descripcionCatalogo=r[3],
+            precioBase=float(r[4]),
+            comision=float(r[5]),
+            subastado=r[6],
+            segundos_restantes=max(0, r[7]) if r[7] is not None else None,
+            moneda=r[8],
+            subasta_id=r[9],
+            categoria_subasta=r[10],
+            fecha_subasta=r[11],
+        )
+        for r in cursor.fetchall()
+        if JERARQUIA_CATEGORIA[r[10]] <= rango_cliente
     ]
 
 
@@ -189,15 +274,20 @@ def detalle_item(
     categoria_cliente = _get_categoria_cliente(cursor, current_user["persona_id"])
     rango_cliente = JERARQUIA_CATEGORIA[categoria_cliente]
 
+    cerrar_item_si_corresponde(db, item_id)
+
     cursor.execute(
         """
         SELECT ic.identificador, ic.producto, p.descripcionCompleta, p.descripcionCatalogo,
-               ic.precioBase, ic.comision, ic.subastado, per.nombre, s.categoria
+               ic.precioBase, ic.comision, ic.subastado, per.nombre, s.categoria,
+               DATEDIFF(SECOND, GETDATE(), ice.cierre), COALESCE(sm.moneda, 'ARS')
         FROM   itemsCatalogo ic
         JOIN   productos     p   ON p.identificador = ic.producto
         JOIN   personas      per ON per.identificador = p.duenio
         JOIN   catalogos     c   ON c.identificador = ic.catalogo
         JOIN   subastas      s   ON s.identificador = c.subasta
+        LEFT JOIN item_cierre ice ON ice.item = ic.identificador
+        LEFT JOIN subasta_moneda sm ON sm.subasta = s.identificador
         WHERE  ic.identificador = ?
         """,
         item_id,
@@ -225,4 +315,6 @@ def detalle_item(
         duenio_nombre=row[7],
         fotos=fotos,
         mejor_oferta=float(mejor_oferta) if mejor_oferta is not None else None,
+        segundos_restantes=max(0, row[9]) if row[9] is not None else None,
+        moneda=row[10],
     )

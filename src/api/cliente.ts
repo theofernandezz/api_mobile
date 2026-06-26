@@ -1,5 +1,7 @@
 import { api } from "./client";
 
+export type Moneda = "ARS" | "USD";
+
 export type Subasta = {
   identificador: number;
   fecha: string;
@@ -7,6 +9,7 @@ export type Subasta = {
   estado: "abierta" | "carrada";
   ubicacion: string | null;
   categoria: string;
+  moneda: Moneda;
 };
 
 export type ItemCatalogo = {
@@ -17,6 +20,11 @@ export type ItemCatalogo = {
   precioBase: number;
   comision: number;
   subastado: "si" | "no";
+  segundos_restantes: number | null;
+  moneda: Moneda;
+  subasta_id: number;
+  categoria_subasta: string | null;
+  fecha_subasta: string | null;
 };
 
 export type ItemDetalle = {
@@ -30,6 +38,8 @@ export type ItemDetalle = {
   duenio_nombre: string;
   fotos: string[];
   mejor_oferta: number | null;
+  segundos_restantes: number | null;
+  moneda: Moneda;
 };
 
 export type Asistente = {
@@ -53,7 +63,11 @@ export type MiPuja = {
   categoria_subasta: string;
   fecha_subasta: string | null;
   importe: number;
-  estado: "ganando" | "superada" | "finalizada";
+  estado: "ganando" | "superada" | "finalizada" | "ganada";
+  comision: number | null;
+  costo_envio: number | null;
+  total_a_pagar: number | null;
+  direccion_envio: string | null;
 };
 
 export const clienteApi = {
@@ -61,6 +75,8 @@ export const clienteApi = {
 
   catalogo: (subastaId: number, token: string) =>
     api.get<ItemCatalogo[]>(`/subastas/${subastaId}/catalogo`, token),
+
+  catalogoGeneral: (token: string) => api.get<ItemCatalogo[]>("/catalogo", token),
 
   detalleItem: (itemId: number, token: string) =>
     api.get<ItemDetalle>(`/items/${itemId}`, token),

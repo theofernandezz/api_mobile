@@ -94,12 +94,40 @@ export default function HomeScreen() {
           ) : (
             <>
               {/* Saludo */}
-              <Text style={{ color: "#0f172a", fontSize: 26, fontWeight: "700", marginBottom: 2 }}>
-                ¡Hola{data?.nombre ? `, ${data.nombre.split(" ")[0]}` : ""}!
-              </Text>
-              <Text style={{ color: "#94a3b8", fontSize: 14, marginBottom: 24 }}>
-                {data?.email}
-              </Text>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  marginBottom: 24,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: "#0f172a", fontSize: 26, fontWeight: "700", marginBottom: 2 }}>
+                    ¡Hola{data?.nombre ? `, ${data.nombre.split(" ")[0]}` : ""}!
+                  </Text>
+                  <Text style={{ color: "#94a3b8", fontSize: 14 }}>{data?.email}</Text>
+                </View>
+                {!!data?.monto_multas_pendientes && (
+                  <View
+                    style={{
+                      backgroundColor: "#fef2f2",
+                      borderRadius: 12,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      marginLeft: 12,
+                    }}
+                  >
+                    <Ionicons name="warning-outline" size={16} color="#b91c1c" />
+                    <Text style={{ color: "#b91c1c", fontSize: 12, fontWeight: "700" }}>
+                      Debés ${data.monto_multas_pendientes.toLocaleString("es-AR")}
+                    </Text>
+                  </View>
+                )}
+              </View>
 
               {/* Switch de rol */}
               {(esDuenio || esCliente) && (
@@ -216,8 +244,8 @@ export default function HomeScreen() {
                   <AccionCard
                     icon="hammer-outline"
                     titulo="Subastas"
-                    descripcion="Ver todas las subastas disponibles"
-                    onPress={() => router.push("/(app)/cliente/listado-subastas")}
+                    descripcion="Ver todos los productos disponibles"
+                    onPress={() => router.push("/(app)/cliente/catalogo-general")}
                   />
                   <AccionCard
                     icon="podium-outline"

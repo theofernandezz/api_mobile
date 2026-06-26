@@ -26,6 +26,7 @@ export type MeResponse = {
   estado_credencial: string;
   es_cliente: boolean;
   es_duenio: boolean;
+  monto_multas_pendientes: number;
 };
 
 export type ActivarValidateResponse = { email: string; persona_id: number };
